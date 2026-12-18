@@ -1,0 +1,109 @@
+# Compile test for pitch_detector: Atom Echo like setup (ESP32, no PSRAM, PDM microphone on GPIO23).
+esphome:
+  name: test-pitch-detector
+
+esp32:
+  board: m5stack-atom
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+    components: [ pitch_detector ]
+
+logger:
+  level: DEBUG
+
+i2s_audio:
+  - id: i2s_audio_bus
+    i2s_lrclk_pin: GPIO33
+    i2s_bclk_pin: GPIO19
+
+microphone:
+  - platform: i2s_audio
+    id: echo_microphone
+    i2s_audio_id: i2s_audio_bus
+    i2s_din_pin: GPIO23
+    adc_type: external
+    pdm: true
+    sample_rate: 16000
+    correct_dc_offset: true
+
+pitch_detector:
+  id: pitch
+  microphone: echo_microphone
+  source: whistle
+  max_frequency: 3000Hz
+  min_level: -45dB
+  confidence_threshold: 0.8
+  a4_reference: 442Hz
+  note_names: solfege
+  auto_start: false
+  publish_interval: 250ms
+  min_note_duration: 90ms
+  hysteresis: 45
+  release: 100ms
+  on_note:
+    - logger.log:
+        format: "note %s (%.1f Hz, %.0f cent)"
+        args: [x.name.c_str(), x.frequency, x.cents]
+  on_note_end:
+    - logger.log:
+        format: "note end %s after %u ms"
+        args: [x.name.c_str(), (unsigned) x.duration_ms]
+  on_melody:
+    - notes: "E D C D E E E"
+      match: relative
+      max_gap: 2s
+      cooldown: 3s
+      then:
+        - logger.log: "melody E D C D E E E"
+    - notes: [미, 레4, 도, 레, 미]
+      match: pitch_class
+      merge_repeats: false
+      tolerance: 1
+      then:
+        - logger.log: "melody solfege"
+        - pitch_detector.reset_melody: pitch
+
+sensor:
+  - platform: pitch_detector
+    pitch_detector_id: pitch
+    frequency:
+      name: "Pitch"
+    cents:
+      name: "Pitch cents"
+    confidence:
+      name: "Pitch confidence"
+    level:
+      name: "Mic level"
+
+text_sensor:
+  - platform: pitch_detector
+    pitch_detector_id: pitch
+    note:
+      name: "Note"
+    history:
+      name: "Recent notes"
+      max_gap: 1s
+
+binary_sensor:
+  - platform: pitch_detector
+    pitch_detector_id: pitch
+    voiced:
+      name: "Note playing"
+
+interval:
+  - interval: 30s
+    then:
+      - if:
+          condition:
+            not:
+              pitch_detector.is_running: pitch
+          then:
+            - pitch_detector.start: pitch
+          else:
+            - pitch_detector.stop:
+                id: pitch

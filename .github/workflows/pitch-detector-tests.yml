@@ -1,0 +1,50 @@
+name: pitch_detector Native Tests
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'components/pitch_detector/**'
+      - 'tests/native/pitch_detector_dsp/**'
+      - 'tests/native/pitch_detector_config/**'
+      - '.github/workflows/pitch-detector-tests.yml'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'components/pitch_detector/**'
+      - 'tests/native/pitch_detector_dsp/**'
+      - 'tests/native/pitch_detector_config/**'
+      - '.github/workflows/pitch-detector-tests.yml'
+  workflow_dispatch:
+
+jobs:
+  pitch-detector-dsp-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Build and run the DSP, tracker and matcher tests
+        run: |
+          chmod +x tests/native/pitch_detector_dsp/run.sh
+          tests/native/pitch_detector_dsp/run.sh
+
+  pitch-detector-config-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+
+      - name: Install ESPHome
+        run: pip install esphome
+
+      - name: Run melody pattern parser tests
+        run: python tests/native/pitch_detector_config/test_melody_parse.py
+
+      - name: Run config validation tests
+        run: python tests/native/pitch_detector_config/test_invalid_configs.py
